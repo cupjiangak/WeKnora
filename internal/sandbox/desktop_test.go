@@ -147,26 +147,26 @@ func TestStartDesktopScriptClosesLockFDInEveryDaemon(t *testing.T) {
 }
 
 func TestParseDesktopEnsureAcceptsExactReadyLine(t *testing.T) {
-	const secret = "abcdefghijklmnopqrstuvwxyz012345"
-	got, token, ok := ParseDesktopEnsure("READY " + secret + "\n")
+	const material = "abcdefghijklmnopqrstuvwxyz012345"
+	got, token, ok := ParseDesktopEnsure("READY " + material + "\n")
 	require.True(t, ok)
-	require.Equal(t, secret, got)
+	require.Equal(t, material, got)
 	require.Empty(t, token, "legacy image prints no token")
-	got, token, ok = ParseDesktopEnsure("READY " + secret)
+	got, token, ok = ParseDesktopEnsure("READY " + material)
 	require.True(t, ok)
-	require.Equal(t, secret, got)
+	require.Equal(t, material, got)
 	require.Empty(t, token)
 }
 
 func TestParseDesktopEnsureAcceptsOptionalToken(t *testing.T) {
-	const secret = "abcdefghijklmnopqrstuvwxyz012345"
+	const material = "abcdefghijklmnopqrstuvwxyz012345"
 	for _, want := range []string{"0", "1", "7", "42", "99", "05"} {
-		got, token, ok := ParseDesktopEnsure("READY " + secret + " " + want + "\n")
+		got, token, ok := ParseDesktopEnsure("READY " + material + " " + want + "\n")
 		require.True(t, ok, "token %q", want)
-		require.Equal(t, secret, got)
+		require.Equal(t, material, got)
 		require.Equal(t, want, token)
 	}
-	_, token, ok := ParseDesktopEnsure("READY " + secret + " 3\r\n")
+	_, token, ok := ParseDesktopEnsure("READY " + material + " 3\r\n")
 	require.True(t, ok, "CRLF from a PTY-ish transport is tolerated")
 	require.Equal(t, "3", token)
 }
@@ -209,11 +209,11 @@ func TestParseDesktopEnsureRejectsBadTokenAndMultiLine(t *testing.T) {
 }
 
 func TestParseDesktopEnsureSecretIsAThinWrapper(t *testing.T) {
-	const secret = "abcdefghijklmnopqrstuvwxyz012345"
-	got, ok := ParseDesktopEnsureSecret("READY " + secret + " 4\n")
+	const material = "abcdefghijklmnopqrstuvwxyz012345"
+	got, ok := ParseDesktopEnsureSecret("READY " + material + " 4\n")
 	require.True(t, ok)
-	require.Equal(t, secret, got)
-	_, ok = ParseDesktopEnsureSecret("started\nREADY " + secret + "\n")
+	require.Equal(t, material, got)
+	_, ok = ParseDesktopEnsureSecret("started\nREADY " + material + "\n")
 	require.False(t, ok)
 }
 

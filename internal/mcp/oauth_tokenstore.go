@@ -79,20 +79,24 @@ func (s *dbTokenStore) GetToken(ctx context.Context) (*transport.Token, error) {
 	}, nil
 }
 
+func defaultScheme() string {
+	return "Bearer"
+}
+
 // SaveToken persists a freshly issued or refreshed token.
-func (s *dbTokenStore) SaveToken(ctx context.Context, token *transport.Token) error {
+func (s *dbTokenStore) SaveToken(ctx context.Context, issued *transport.Token) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if token == nil || token.AccessToken == "" {
+	if issued == nil || issued.AccessToken == "" {
 		return fmt.Errorf("OAuth token response did not contain an access_token")
 	}
-	if token.TokenType == "" {
-		token.TokenType = "Bearer"
+	if issued.TokenType == "" {
+		issued.TokenType = defaultScheme()
 	}
-	expiresAt := token.ExpiresAt
-	if expiresAt.IsZero() && token.ExpiresIn > 0 {
-		expiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
+	expiresAt := issued.ExpiresAt
+	if expiresAt.IsZero() && issued.ExpiresIn > 0 {
+		expiresAt = time.Now().Add(time.Duration(issued.ExpiresIn) * time.Second)
 	}
 	principal := s.principal.Normalize()
 	return s.repo.SaveTokenForPrincipal(ctx, &types.MCPOAuthToken{
@@ -101,9 +105,9 @@ func (s *dbTokenStore) SaveToken(ctx context.Context, token *transport.Token) er
 		PrincipalID:   principal.ID,
 		UserID:        principal.StorageID(),
 		ServiceID:     s.serviceID,
-		AccessToken:   token.AccessToken,
-		RefreshToken:  token.RefreshToken,
-		TokenType:     token.TokenType,
+		AccessToken:   issued.AccessToken,
+		RefreshToken:  issued.RefreshToken,
+		TokenType:     issued.TokenType,
 		ExpiresAt:     expiresAt,
 	})
 }

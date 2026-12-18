@@ -452,18 +452,18 @@ func TestSessionSandboxBindingOmitsEmptyTrafficToken(t *testing.T) {
 }
 
 func TestSessionSandboxBindingRoundTripsTrafficToken(t *testing.T) {
-	const token = "traffic-token"
+	const trafficValue = "traffic-token"
 	encoded, err := json.Marshal(SessionSandboxBinding{
 		Version: SessionSandboxBindingVersion, Provider: SandboxTypeCube,
 		TenantID: 1, SessionID: "s", SandboxID: "sb", TemplateID: "tpl",
-		TrafficAccessToken: token, CreatedAt: time.Unix(0, 0).UTC(),
+		TrafficAccessToken: trafficValue, CreatedAt: time.Unix(0, 0).UTC(),
 	})
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"traffic_access_token"`)
 
 	var decoded SessionSandboxBinding
 	require.NoError(t, json.Unmarshal(encoded, &decoded))
-	require.Equal(t, token, decoded.TrafficAccessToken)
+	require.Equal(t, trafficValue, decoded.TrafficAccessToken)
 }
 
 func TestMemoryLifecycleLockSerializesSameKey(t *testing.T) {

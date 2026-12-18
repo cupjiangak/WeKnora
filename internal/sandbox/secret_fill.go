@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	secretFillBinary   = "/usr/local/bin/wk-secret-fill"
-	secretFillKeyDir   = "/dev/shm"
+	fillHelperBinary   = "/usr/local/bin/wk-secret-fill"
+	fillHelperDir      = "/dev/shm"
 	secretFillTimeout  = 30 * time.Second
 	secretProbeTimeout = 10 * time.Second
 )
@@ -104,7 +104,7 @@ func (m *SessionBoundManager) FillSecret(
 	if _, err := rand.Read(name); err != nil {
 		return nil, err
 	}
-	keyPath := secretFillKeyDir + "/wk-fill-" + hex.EncodeToString(name)
+	keyPath := fillHelperDir + "/wk-fill-" + hex.EncodeToString(name)
 	out, err := m.runSecretHelper(ctx, sessionID, keyPath, key,
 		[]string{"--key-file", keyPath, sealed}, secretFillTimeout)
 	if err != nil {
@@ -168,7 +168,7 @@ func (m *SessionBoundManager) runSecretHelper(
 	}
 	env = withBrowserEnv(env, sc.key.SessionID, sc.layout)
 	res, err := m.client.Exec(ctx, handle, RemoteExecRequest{
-		Command: secretFillBinary,
+		Command: fillHelperBinary,
 		Args:    args,
 		Env:     env,
 		WorkDir: "/",

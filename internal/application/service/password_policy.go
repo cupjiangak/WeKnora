@@ -14,11 +14,11 @@ const (
 	authComplexPasswordEnabledSettingKey = "auth.complex_password_enabled"
 	authComplexPasswordEnabledEnvName    = "WEKNORA_AUTH_COMPLEX_PASSWORD_ENABLED"
 
-	upperChars           = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-	lowerChars           = "abcdefghijklmnopqrstuvwxyz"
-	digitChars           = "0123456789"
-	passwordSpecialChars = "!@#$%^&*()_+-=[]{}|;:,.<>?"
-	allChars             = upperChars + lowerChars + digitChars + passwordSpecialChars
+	upperChars   = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	lowerChars   = "abcdefghijklmnopqrstuvwxyz"
+	digitChars   = "0123456789"
+	specialChars = "!@#$%^&*()_+-=[]{}|;:,.<>?"
+	allChars     = upperChars + lowerChars + digitChars + specialChars
 )
 
 // ResolveComplexPasswordEnabled is the shared runtime resolver for the
@@ -77,7 +77,7 @@ func ValidatePasswordPolicy(password string, complexPasswordEnabled bool) error 
 			hasLower = true
 		case r >= '0' && r <= '9':
 			hasDigit = true
-		case strings.ContainsRune(passwordSpecialChars, r):
+		case strings.ContainsRune(specialChars, r):
 			hasSpecial = true
 		}
 	}

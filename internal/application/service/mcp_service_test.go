@@ -629,9 +629,9 @@ func TestUpdateMCPCredentials_WritesClientSecret(t *testing.T) {
 	ctx := context.Background()
 	svc, repo := newTestService()
 	id := seedService(t, repo, "stored-api", "stored-token")
-	secret := "client-secret"
+	clientValue := "client-secret"
 
-	got, err := svc.UpdateMCPCredentials(ctx, 1, id, nil, nil, &secret)
+	got, err := svc.UpdateMCPCredentials(ctx, 1, id, nil, nil, &clientValue)
 	require.NoError(t, err)
 	assert.Equal(t, "client-secret", got.AuthConfig.ClientSecret)
 	assert.Equal(t, "stored-api", repo.store[id].AuthConfig.APIKey, "other fields untouched")

@@ -105,12 +105,12 @@ func TestEmbedDeleteSession(t *testing.T) {
 			svc := &deleteEmbedSessionService{session: &types.Session{
 				ID: id, TenantID: ch.TenantID, UserID: owner, Description: service.EmbedSessionDescription(ch.ID),
 			}}
-			token, sig, origin := ch.PublishToken, service.SignEmbedSessionHandle(ch, id), "https://host.example"
+			presented, sig, origin := ch.PublishToken, service.SignEmbedSessionHandle(ch, id), "https://host.example"
 			switch tc.name {
 			case "missing token":
-				token = ""
+				presented = ""
 			case "invalid token":
-				token = "wrong"
+				presented = "wrong"
 			case "disabled channel":
 				ch.Enabled = false
 			case "disallowed origin":
@@ -143,7 +143,7 @@ func TestEmbedDeleteSession(t *testing.T) {
 			url := "/api/v1/embed/" + ch.ID + "/sessions/" + id
 			request := func() *httptest.ResponseRecorder {
 				req := httptest.NewRequest(http.MethodDelete, url, nil)
-				req.Header.Set("Authorization", "Embed "+token)
+				req.Header.Set("Authorization", "Embed "+presented)
 				req.Header.Set("X-Embed-Session", sig)
 				req.Header.Set("Origin", origin)
 				w := httptest.NewRecorder()

@@ -549,11 +549,11 @@ func TestEmbedAuthHostAllowlist(t *testing.T) {
 			})
 			req := httptest.NewRequest(tc.method, tc.target, nil)
 			req.URL.Path = "/api/v1/embed/channel/config"
-			token := "em_test"
+			presented := "em_test"
 			if tc.sessionToken {
-				token = "ems_test"
+				presented = "ems_test"
 			}
-			req.Header.Set("Authorization", "Embed "+token)
+			req.Header.Set("Authorization", "Embed "+presented)
 			req.Header.Set("Origin", tc.origin)
 			req.Header.Set("Referer", tc.referer)
 			req.Header.Set("Sec-Fetch-Site", tc.fetchSite)

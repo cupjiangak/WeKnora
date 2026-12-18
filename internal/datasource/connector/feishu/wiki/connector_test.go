@@ -1224,7 +1224,7 @@ func TestClientDownloadDriveFile(t *testing.T) {
 }
 
 func TestClientWikiPaginationPreservesPageToken(t *testing.T) {
-	const token = "next+page&tag=%2F#end"
+	const pageCursor = "next+page&tag=%2F#end"
 	mux := http.NewServeMux()
 	mux.HandleFunc("/open-apis/auth/v3/tenant_access_token/internal", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, core.TokenResponse{TenantAccessToken: "fake-token", Expire: 7200})
@@ -1232,10 +1232,10 @@ func TestClientWikiPaginationPreservesPageToken(t *testing.T) {
 	listPage := func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		if !query.Has("page_token") {
-			writeJSON(w, map[string]any{"data": map[string]any{"has_more": true, "page_token": token}})
+			writeJSON(w, map[string]any{"data": map[string]any{"has_more": true, "page_token": pageCursor}})
 			return
 		}
-		if query.Get("page_token") != token || len(query) != 2 {
+		if query.Get("page_token") != pageCursor || len(query) != 2 {
 			http.Error(w, "invalid page token", http.StatusBadRequest)
 			return
 		}

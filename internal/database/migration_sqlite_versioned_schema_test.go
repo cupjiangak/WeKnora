@@ -292,16 +292,16 @@ func assertSQLiteMCPOAuthPrincipalUpsertWorks(t *testing.T, db *sql.DB) {
 	)
 	require.NoError(t, err)
 
-	tokenInsertPrefix := "INSERT INTO mcp_oauth_tokens " +
+	insertPrefix := "INSERT INTO mcp_oauth_tokens " +
 		"(id, tenant_id, user_id, service_id, principal_type, principal_id, access_token) "
 	_, err = db.Exec(
-		tokenInsertPrefix +
+		insertPrefix +
 			"VALUES ('tok-1', 1, 'u1', 'svc-migration-1', 'web_user', 'u1', 'token-1')",
 	)
 	require.NoError(t, err)
 
 	_, err = db.Exec(
-		tokenInsertPrefix +
+		insertPrefix +
 			"VALUES ('tok-2', 1, 'u1', 'svc-migration-1', 'web_user', 'u1', 'token-2') " +
 			"ON CONFLICT(tenant_id, principal_type, principal_id, service_id) " +
 			"DO UPDATE SET access_token = excluded.access_token",

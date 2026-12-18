@@ -59,9 +59,9 @@ func TestResolveAPIPrincipalDirectHeader(t *testing.T) {
 }
 
 func TestResolveAPIPrincipalSignedToken(t *testing.T) {
-	secret := "test-secret"
+	signingMaterial := "test-secret"
 	header := http.Header{}
-	header.Set("X-External-User-Token", signedExternalUserToken(t, secret, jwt.MapClaims{
+	header.Set("X-External-User-Token", signedExternalUserToken(t, signingMaterial, jwt.MapClaims{
 		"sub":       "external-u1",
 		"tenant_id": float64(7),
 		"aud":       "weknora",
@@ -72,7 +72,7 @@ func TestResolveAPIPrincipalSignedToken(t *testing.T) {
 		ID: 7,
 		APIPrincipalConfig: &types.APIPrincipalConfig{
 			Mode:       types.APIPrincipalModeSignedToken,
-			HMACSecret: secret,
+			HMACSecret: signingMaterial,
 		},
 	}, header)
 	if err != nil {
@@ -88,9 +88,9 @@ func TestResolveAPIPrincipalSignedToken(t *testing.T) {
 }
 
 func TestResolveAPIPrincipalSignedTokenRejectsWrongTenant(t *testing.T) {
-	secret := "test-secret"
+	signingMaterial := "test-secret"
 	header := http.Header{}
-	header.Set("X-External-User-Token", signedExternalUserToken(t, secret, jwt.MapClaims{
+	header.Set("X-External-User-Token", signedExternalUserToken(t, signingMaterial, jwt.MapClaims{
 		"sub":       "external-u1",
 		"tenant_id": float64(8),
 		"aud":       "weknora",
@@ -101,7 +101,7 @@ func TestResolveAPIPrincipalSignedTokenRejectsWrongTenant(t *testing.T) {
 		ID: 7,
 		APIPrincipalConfig: &types.APIPrincipalConfig{
 			Mode:       types.APIPrincipalModeSignedToken,
-			HMACSecret: secret,
+			HMACSecret: signingMaterial,
 		},
 	}, header)
 	if err == nil {
@@ -110,9 +110,9 @@ func TestResolveAPIPrincipalSignedTokenRejectsWrongTenant(t *testing.T) {
 }
 
 func TestResolveAPIPrincipalSignedTokenRejectsExpired(t *testing.T) {
-	secret := "test-secret"
+	signingMaterial := "test-secret"
 	header := http.Header{}
-	header.Set("X-External-User-Token", signedExternalUserToken(t, secret, jwt.MapClaims{
+	header.Set("X-External-User-Token", signedExternalUserToken(t, signingMaterial, jwt.MapClaims{
 		"sub":       "external-u1",
 		"tenant_id": float64(7),
 		"aud":       "weknora",
@@ -123,7 +123,7 @@ func TestResolveAPIPrincipalSignedTokenRejectsExpired(t *testing.T) {
 		ID: 7,
 		APIPrincipalConfig: &types.APIPrincipalConfig{
 			Mode:       types.APIPrincipalModeSignedToken,
-			HMACSecret: secret,
+			HMACSecret: signingMaterial,
 		},
 	}, header)
 	if err == nil {
@@ -160,9 +160,9 @@ func TestResolveAPIPrincipalDirectHeaderRejectsInvalidUserID(t *testing.T) {
 }
 
 func TestResolveAPIPrincipalSignedTokenRejectsLongLifetime(t *testing.T) {
-	secret := "test-secret"
+	signingMaterial := "test-secret"
 	header := http.Header{}
-	header.Set("X-External-User-Token", signedExternalUserToken(t, secret, jwt.MapClaims{
+	header.Set("X-External-User-Token", signedExternalUserToken(t, signingMaterial, jwt.MapClaims{
 		"sub":       "external-u1",
 		"tenant_id": float64(7),
 		"aud":       "weknora",
@@ -173,7 +173,7 @@ func TestResolveAPIPrincipalSignedTokenRejectsLongLifetime(t *testing.T) {
 		ID: 7,
 		APIPrincipalConfig: &types.APIPrincipalConfig{
 			Mode:       types.APIPrincipalModeSignedToken,
-			HMACSecret: secret,
+			HMACSecret: signingMaterial,
 		},
 	}, header)
 	if err == nil {

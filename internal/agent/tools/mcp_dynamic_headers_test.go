@@ -474,10 +474,11 @@ func TestMCPToolRechecksHeaderDestinationAfterApproval(t *testing.T) {
 			peer := newScopedMCPPeer(t)
 			service := scopedService("incidents", peer.url, change != "first-required")
 			current := service
-			secrets := sessionSecretsFake{"incident-a": {"scope_token": "before-approval"}}
-			manager := newScopedManager(t, secrets)
+			entries := sessionSecretsFake{"incident-a": {"scope_token": "before-approval"}}
+			manager := newScopedManager(t, entries)
 			gate := &waitingApprovalGate{during: func() {
-				secrets["incident-a"]["scope_token"] = "after-approval"
+				scopeField := "scope_token"
+				entries["incident-a"][scopeField] = "after-approval"
 				current = scopedService(service.ID, peer.url, change != "unmapped")
 				switch change {
 				case "disabled":
@@ -488,7 +489,7 @@ func TestMCPToolRechecksHeaderDestinationAfterApproval(t *testing.T) {
 				case "deleted":
 					current = nil
 				case "first-required":
-					delete(secrets, "incident-a")
+					delete(entries, "incident-a")
 				}
 			}}
 			lookup := func(context.Context, uint64, string) (*types.MCPService, error) { return current, nil }

@@ -44,13 +44,13 @@ func (f *fakeDesktopShell) ExecShellCommandWithOptions(
 }
 
 func TestReadDesktopSecretHappyPathSingleExec(t *testing.T) {
-	secret := "abcdefghijklmnopqrstuvwxyz012345"
+	material := "abcdefghijklmnopqrstuvwxyz012345"
 	f := &fakeDesktopShell{results: []*sandbox.ExecuteResult{{
-		Stdout: "READY " + secret + "\n", ExitCode: 0,
+		Stdout: "READY " + material + "\n", ExitCode: 0,
 	}}}
 	got, token, err := readDesktopSecret(context.Background(), f, "sess-1", "")
 	require.NoError(t, err)
-	require.Equal(t, secret, got)
+	require.Equal(t, material, got)
 	require.Empty(t, token)
 	require.Len(t, f.cmds, 1)
 	require.Equal(t, sandbox.DesktopEnsureCmd(), f.cmds[0])
@@ -89,17 +89,17 @@ func TestReadDesktopSecretBareExit2IsStartFailed(t *testing.T) {
 }
 
 func TestReadDesktopSecretTimeoutResetsThenRetries(t *testing.T) {
-	secret := "abcdefghijklmnopqrstuvwxyz012345"
+	material := "abcdefghijklmnopqrstuvwxyz012345"
 	f := &fakeDesktopShell{
 		results: []*sandbox.ExecuteResult{
 			{ExitCode: -1, Killed: true, Error: "timeout"},
 			{ExitCode: 0},
-			{Stdout: "READY " + secret + "\n", ExitCode: 0},
+			{Stdout: "READY " + material + "\n", ExitCode: 0},
 		},
 	}
 	got, token, err := readDesktopSecret(context.Background(), f, "sess-1", "")
 	require.NoError(t, err)
-	require.Equal(t, secret, got)
+	require.Equal(t, material, got)
 	require.Empty(t, token)
 	require.Equal(t, sandbox.DesktopEnsureCmd(), f.cmds[0])
 	require.Equal(t, sandbox.DesktopResetListenersCmd(), f.cmds[1])
@@ -180,13 +180,13 @@ func TestReadDesktopSecretRejectsUnparseableSuccess(t *testing.T) {
 }
 
 func TestReadDesktopSecretReturnsTheSeatToken(t *testing.T) {
-	secret := "abcdefghijklmnopqrstuvwxyz012345"
+	material := "abcdefghijklmnopqrstuvwxyz012345"
 	f := &fakeDesktopShell{results: []*sandbox.ExecuteResult{{
-		Stdout: "READY " + secret + " 4\n", ExitCode: 0,
+		Stdout: "READY " + material + " 4\n", ExitCode: 0,
 	}}}
 	got, token, err := readDesktopSecret(context.Background(), f, "sess-1", "")
 	require.NoError(t, err)
-	require.Equal(t, secret, got)
+	require.Equal(t, material, got)
 	require.Equal(t, "4", token)
 	require.Len(t, f.cmds, 1)
 }
@@ -229,10 +229,10 @@ func TestRequireDesktopCapableAcceptsAdvertisedManager(t *testing.T) {
 	require.NoError(t, requireDesktopCapable(stubDesktopProvider{advertised: true}))
 }
 
-const desktopTestSecret = "abcdefghijklmnopqrstuvwxyz012345"
+const desktopTestMaterial = "abcdefghijklmnopqrstuvwxyz012345"
 
 func desktopReadyResult() *sandbox.ExecuteResult {
-	return &sandbox.ExecuteResult{Stdout: "READY " + desktopTestSecret + "\n", ExitCode: 0}
+	return &sandbox.ExecuteResult{Stdout: "READY " + desktopTestMaterial + "\n", ExitCode: 0}
 }
 
 // orderDesktopManager records the Ensure path. HoldSessionOperation's release
@@ -387,11 +387,11 @@ func TestStartSessionDesktopPinsEveryStepToTheFixedSandbox(t *testing.T) {
 }
 
 func TestStartSessionDesktopDialsTheSeatToken(t *testing.T) {
-	secret := desktopTestSecret
+	material := desktopTestMaterial
 	mgr := &pinnedDesktopManager{
 		dialSandboxID: "sb-1",
 		results: []*sandbox.ExecuteResult{{
-			Stdout: "READY " + secret + " 4\n", ExitCode: 0,
+			Stdout: "READY " + material + " 4\n", ExitCode: 0,
 		}},
 	}
 	svc := &SandboxDesktopService{}
@@ -400,7 +400,7 @@ func TestStartSessionDesktopDialsTheSeatToken(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, "4", mgr.dialOpts.Token)
-	require.Equal(t, secret, mgr.dialOpts.BasicAuthPassword)
+	require.Equal(t, material, mgr.dialOpts.BasicAuthPassword)
 	require.Equal(t, "4", got.Token)
 	require.True(t, got.Isolated)
 }

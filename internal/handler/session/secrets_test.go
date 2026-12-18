@@ -25,7 +25,7 @@ import (
 
 // The marker includes \" so a redactor that stops at the first quote would
 // leak its tail.
-const secretMarker = `scope-\"marker-5d1e`
+const redactionMarker = `scope-\"marker-5d1e`
 
 type secretsTestEnv struct {
 	db      *gorm.DB
@@ -108,7 +108,7 @@ func testSessionSecretRoundTrip(t *testing.T, env *secretsTestEnv, id string) {
 	expiresAt := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	path := id + "/secrets/scope_token"
 
-	rec := env.do(t, http.MethodPut, path, secretBody(t, secretMarker, &expiresAt))
+	rec := env.do(t, http.MethodPut, path, secretBody(t, redactionMarker, &expiresAt))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	require.NotContains(t, rec.Body.String(), "marker-5d1e")
 
@@ -125,7 +125,7 @@ func testSessionSecretRoundTrip(t *testing.T, env *secretsTestEnv, id string) {
 
 	values, err := env.secrets.SessionSecrets(env.caller, 7, id, []string{"scope_token"})
 	require.NoError(t, err)
-	require.Equal(t, secretMarker, values["scope_token"])
+	require.Equal(t, redactionMarker, values["scope_token"])
 
 	rec = env.do(t, http.MethodDelete, path, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -182,7 +182,7 @@ func TestSetSessionSecretRejectsInvalidInput(t *testing.T) {
 			"mine/secrets/token", secretBody(t, strings.Repeat("a", types.SessionSecretMaxBytes+1), nil),
 		},
 		"past expiry":     {"mine/secrets/token", secretBody(t, "v", &past)},
-		"malformed JSON":  {"mine/secrets/token", `{"secret":"` + secretMarker + `", "expires_at": 5}`},
+		"malformed JSON":  {"mine/secrets/token", `{"secret":"` + redactionMarker + `", "expires_at": 5}`},
 		"not RFC 3339":    {"mine/secrets/token", `{"secret":"v","expires_at":"tomorrow"}`},
 		"body over limit": {"mine/secrets/token", secretBody(t, strings.Repeat("a", 70<<10), nil)},
 	} {
@@ -216,9 +216,9 @@ func TestSetSessionSecretRequestLogOmitsTheValue(t *testing.T) {
 	logger.SetOutput(&logBuf)
 	t.Cleanup(func() { logger.SetOutput(os.Stdout) })
 
-	rec := env.do(t, http.MethodPut, "mine/secrets/scope_token", secretBody(t, secretMarker, nil))
+	rec := env.do(t, http.MethodPut, "mine/secrets/scope_token", secretBody(t, redactionMarker, nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	rec = env.do(t, http.MethodPut, "mine/secrets/scope_token", `{"secret":"`+secretMarker+`", "expires_at": 5}`)
+	rec = env.do(t, http.MethodPut, "mine/secrets/scope_token", `{"secret":"`+redactionMarker+`", "expires_at": 5}`)
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
 	out := logBuf.String()

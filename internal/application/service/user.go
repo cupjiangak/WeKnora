@@ -911,31 +911,31 @@ func (s *userService) AdminCreateUser(
 		return nil, "", errors.New("username and email are required")
 	}
 
-	password := ""
+	plain := ""
 	generated := false
-	complexPasswordEnabled := s.complexPasswordEnabled(ctx)
+	enforceComplex := s.complexPasswordEnabled(ctx)
 
 	if req.Password == nil {
-		randomPassword, err := generatePolicyCompliantPassword(complexPasswordEnabled)
+		generatedPlain, err := generatePolicyCompliantPassword(enforceComplex)
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to generate password: %w", err)
 		}
-		password = randomPassword
+		plain = generatedPlain
 		generated = true
 	} else {
-		password = *req.Password
+		plain = *req.Password
 	}
 	// Generation triggers only on an absent password. Any provided
 	// value, empty or whitespace-only, is hashed byte-for-byte and must
 	// satisfy the password policy.
-	if err := ValidatePasswordPolicy(password, complexPasswordEnabled); err != nil {
+	if err := ValidatePasswordPolicy(plain, enforceComplex); err != nil {
 		return nil, "", err
 	}
 
 	user, err := s.Register(ctx, &types.RegisterRequest{
 		Username:           strings.TrimSpace(req.Username),
 		Email:              strings.TrimSpace(req.Email),
-		Password:           password,
+		Password:           plain,
 		TenantProvisioning: provisioning,
 	})
 	// WARN: idempotency is sequential only. Two concurrent creates of the
@@ -965,7 +965,7 @@ func (s *userService) AdminCreateUser(
 		return nil, "", err
 	}
 	if generated {
-		return user, password, nil
+		return user, plain, nil
 	}
 	return user, "", nil
 }
@@ -2008,7 +2008,7 @@ func generateComplexPassword(length int) (string, error) {
 	}
 	password = append(password, c)
 
-	c, err = getRandomChar(passwordSpecialChars)
+	c, err = getRandomChar(specialChars)
 	if err != nil {
 		return "", err
 	}

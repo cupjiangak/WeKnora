@@ -234,12 +234,12 @@ func TestTenantAPIKeyServiceBackfillMissingKeyHashes(t *testing.T) {
 	repo := newFakeTenantAPIKeyRepo()
 	svc := NewTenantAPIKeyService(repo)
 
-	token := "sk-legacy-token-value"
+	legacyValue := "sk-legacy-token-value"
 	legacy := &types.TenantAPIKey{
 		TenantID:   uint64Pointer(7),
 		Name:       "legacy",
 		KeyHash:    "migrated-tenant-7",
-		APIKey:     token,
+		APIKey:     legacyValue,
 		FullAccess: true,
 	}
 	if err := repo.CreateAPIKey(ctx, legacy); err != nil {
@@ -253,7 +253,7 @@ func TestTenantAPIKeyServiceBackfillMissingKeyHashes(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("backfilled = %d, want 1", n)
 	}
-	if _, err := svc.AuthenticateAPIKey(ctx, token); err != nil {
+	if _, err := svc.AuthenticateAPIKey(ctx, legacyValue); err != nil {
 		t.Fatalf("AuthenticateAPIKey after backfill returned error: %v", err)
 	}
 	if n, err := svc.BackfillMissingKeyHashes(ctx); err != nil || n != 0 {

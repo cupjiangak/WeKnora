@@ -37,7 +37,7 @@ func helperRequests(c *fakeRemoteClient) []RemoteExecRequest {
 	defer c.mu.Unlock()
 	var out []RemoteExecRequest
 	for _, r := range c.execRequests {
-		if r.Command == secretFillBinary {
+		if r.Command == fillHelperBinary {
 			out = append(out, r)
 		}
 	}
@@ -49,7 +49,7 @@ func TestFillSecretSplitsKeyAndCiphertext(t *testing.T) {
 	mgr, client := newSessionManagerDesktopTestHarness(t)
 	inner := client.fakeRemoteClient
 	inner.execHook = func(r RemoteExecRequest) (*RemoteExecResult, error) {
-		if r.Command == secretFillBinary {
+		if r.Command == fillHelperBinary {
 			return &RemoteExecResult{Stdout: `{"fields":{"password":"filled"}}` + "\n"}, nil
 		}
 		return &RemoteExecResult{}, nil
@@ -95,7 +95,7 @@ func TestFillSecretRemovesKeyOnFailure(t *testing.T) {
 	mgr, client := newSessionManagerDesktopTestHarness(t)
 	inner := client.fakeRemoteClient
 	inner.execHook = func(r RemoteExecRequest) (*RemoteExecResult, error) {
-		if r.Command == secretFillBinary {
+		if r.Command == fillHelperBinary {
 			return nil, errors.New("boom")
 		}
 		return &RemoteExecResult{}, nil
@@ -116,7 +116,7 @@ func TestFillSecretReportsMissingHelper(t *testing.T) {
 	ctx := terminalTestContext()
 	mgr, client := newSessionManagerDesktopTestHarness(t)
 	client.execHook = func(r RemoteExecRequest) (*RemoteExecResult, error) {
-		if r.Command == secretFillBinary {
+		if r.Command == fillHelperBinary {
 			return &RemoteExecResult{ExitCode: 127}, nil
 		}
 		return &RemoteExecResult{}, nil
@@ -132,7 +132,7 @@ func TestFillSecretHelperError(t *testing.T) {
 	ctx := terminalTestContext()
 	mgr, client := newSessionManagerDesktopTestHarness(t)
 	client.execHook = func(r RemoteExecRequest) (*RemoteExecResult, error) {
-		if r.Command == secretFillBinary {
+		if r.Command == fillHelperBinary {
 			return &RemoteExecResult{Stdout: `{"error":"no_browser"}`}, nil
 		}
 		return &RemoteExecResult{}, nil
@@ -150,7 +150,7 @@ func TestCurrentPage(t *testing.T) {
 	mgr, client := newSessionManagerDesktopTestHarness(t)
 	out := `{"url":"https://accounts.google.com/signin"}`
 	client.execHook = func(r RemoteExecRequest) (*RemoteExecResult, error) {
-		if r.Command == secretFillBinary {
+		if r.Command == fillHelperBinary {
 			assert.Equal(t, []string{"--probe"}, r.Args)
 			return &RemoteExecResult{Stdout: out}, nil
 		}

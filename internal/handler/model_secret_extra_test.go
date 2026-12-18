@@ -36,7 +36,7 @@ func (s *stubUpdateModelService) UpdateModel(_ context.Context, m *types.Model) 
 }
 
 const (
-	secretExtraProvider = "handler-secret-extra-vendor"
+	extrasProvider     = "handler-secret-extra-vendor"
 	// plainExtraProvider declares no secret extra field at all — the vendor a
 	// row is switched *to* in the provider-change tests below.
 	plainExtraProvider = "handler-plain-extra-vendor"
@@ -45,7 +45,7 @@ const (
 func registerSecretExtraVendor(t *testing.T) {
 	t.Helper()
 	modelruntime.Register(&providers.Definition{
-		ID:         secretExtraProvider,
+		ID:         extrasProvider,
 		Name:       "Secret Extra Vendor",
 		ModelTypes: []types.ModelType{types.ModelTypeRerank},
 		ExtraFields: []providers.ExtraField{
@@ -67,7 +67,7 @@ func storedSecretExtraModel() *types.Model {
 		Type:   types.ModelTypeRerank,
 		Source: types.ModelSourceRemote,
 		Parameters: types.ModelParameters{
-			Provider: secretExtraProvider,
+			Provider: extrasProvider,
 			APIKey:   "AKID-public-id",
 			ExtraConfig: map[string]string{
 				"secret_key": "cam-secret-stored",
@@ -117,7 +117,7 @@ func putModelAs(t *testing.T, provider string, extraConfig map[string]string) (*
 // putModel keeps the row on its own vendor, the ordinary edit.
 func putModel(t *testing.T, extraConfig map[string]string) *types.Model {
 	t.Helper()
-	updated, _ := putModelAs(t, secretExtraProvider, extraConfig)
+	updated, _ := putModelAs(t, extrasProvider, extraConfig)
 	return updated
 }
 
@@ -147,7 +147,7 @@ func TestUpdateModel_ReplacesSecretExtraWhenRequestSendsNewValue(t *testing.T) {
 // The PUT response goes through the same redaction as GET.
 func TestUpdateModel_ResponseDoesNotEchoSecretExtra(t *testing.T) {
 	registerSecretExtraVendor(t)
-	_, body := putModelAs(t, secretExtraProvider, map[string]string{"secret_key": "cam-secret-rotated"})
+	_, body := putModelAs(t, extrasProvider, map[string]string{"secret_key": "cam-secret-rotated"})
 	assert.NotContains(t, body, "cam-secret-rotated")
 	assert.Contains(t, body, `"secret_key":{"configured":true}`)
 }
@@ -197,7 +197,7 @@ func TestFillSecretsFromStoredModel_FillsRedactedSecretExtra(t *testing.T) {
 	}
 	req := &ModelTestRequest{
 		ModelID:     "m-rerank",
-		Provider:    secretExtraProvider,
+		Provider:    extrasProvider,
 		APIKey:      "AKID-typed-by-user",
 		AppSecret:   "unused",
 		ExtraConfig: map[string]string{"region": "ap-beijing"},

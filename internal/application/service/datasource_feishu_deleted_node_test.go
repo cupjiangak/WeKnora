@@ -369,24 +369,24 @@ func runFeishuSyncRound(
 //     unchanged -> sync still succeeds (not all-failed) and retains A's title.
 func TestProcessSync_FeishuDeletedDirectlySelectedNodeSkipsAndSyncsRemaining(t *testing.T) {
 	const (
-		spaceID = "7701598185524874545"
-		tokenA  = "Ut8Gw3GsbiNIAnkNp2kcaZTpnAe"
-		tokenB  = "DocBNodeToken"
+		spaceID  = "7701598185524874545"
+		nodeRefA = "Ut8Gw3GsbiNIAnkNp2kcaZTpnAe"
+		nodeRefB = "DocBNodeToken"
 	)
 	srv := newFeishuSelectedNodeServer(t, spaceID)
-	srv.nodes[tokenA] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenA, ObjToken: "obj-a",
+	srv.nodes[nodeRefA] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefA, ObjToken: "obj-a",
 		ObjType: "docx", Title: "文档 A", ObjEditTime: "100",
 	}
-	srv.nodes[tokenB] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenB, ObjToken: "obj-b",
+	srv.nodes[nodeRefB] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefB, ObjToken: "obj-b",
 		ObjType: "docx", Title: "文档 B", ObjEditTime: "100",
 	}
 	srv.docxText["obj-a"] = "初始内容 A"
 	srv.docxText["obj-b"] = "初始内容 B"
 
-	resA := spaceID + ":" + tokenA
-	resB := spaceID + ":" + tokenB
+	resA := spaceID + ":" + nodeRefA
+	resB := spaceID + ":" + nodeRefB
 	svc, ds, logRepo, ks := newFeishuSyncServiceHarness(
 		t, srv, types.ConnectorTypeFeishu, []string{resA, resB}, true,
 	)
@@ -396,16 +396,16 @@ func TestProcessSync_FeishuDeletedDirectlySelectedNodeSkipsAndSyncsRemaining(t *
 	require.NoError(t, err)
 	assert.Equal(t, types.SyncLogStatusSuccess, log1.Status)
 	assert.Equal(t, 2, log1.ItemsCreated)
-	assert.Contains(t, ks.contents[tokenA], "初始内容 A")
-	assert.Contains(t, ks.contents[tokenB], "初始内容 B")
+	assert.Contains(t, ks.contents[nodeRefA], "初始内容 A")
+	assert.Contains(t, ks.contents[nodeRefB], "初始内容 B")
 
 	// Round 2: delete doc A in Feishu (131005) and modify doc B.
 	srv.mu.Lock()
-	delete(srv.nodes, tokenA)
-	srv.deletedTokens[tokenA] = true
-	nodeB := srv.nodes[tokenB]
+	delete(srv.nodes, nodeRefA)
+	srv.deletedTokens[nodeRefA] = true
+	nodeB := srv.nodes[nodeRefB]
 	nodeB.ObjEditTime = "200"
-	srv.nodes[tokenB] = nodeB
+	srv.nodes[nodeRefB] = nodeB
 	srv.docxText["obj-b"] = "更新后的内容 B"
 	srv.mu.Unlock()
 
@@ -417,13 +417,13 @@ func TestProcessSync_FeishuDeletedDirectlySelectedNodeSkipsAndSyncsRemaining(t *
 	assert.Equal(t, 1, log2.ItemsDeleted)
 	assert.Equal(t, 1, log2.ItemsUpdated)
 	assert.Equal(t, 0, log2.ItemsFailed)
-	assert.Nil(t, ks.repo.live[ds.ID+"|"+tokenA], "deleted doc A must be removed from KB")
-	assert.Contains(t, ks.contents[tokenB], "更新后的内容 B", "doc B after A must still update")
+	assert.Nil(t, ks.repo.live[ds.ID+"|"+nodeRefA], "deleted doc A must be removed from KB")
+	assert.Contains(t, ks.contents[nodeRefB], "更新后的内容 B", "doc B after A must still update")
 
 	res2, err := log2.ParseResult()
 	require.NoError(t, err)
 	require.Len(t, res2.DeletedItems, 1)
-	assert.Equal(t, tokenA, res2.DeletedItems[0].ExternalID)
+	assert.Equal(t, nodeRefA, res2.DeletedItems[0].ExternalID)
 	assert.Equal(t, resA, res2.DeletedItems[0].SourceResourceID)
 	assert.Equal(t, "文档 A", res2.DeletedItems[0].Title)
 
@@ -448,34 +448,34 @@ func TestProcessSync_FeishuDeletedDirectlySelectedNodeSkipsAndSyncsRemaining(t *
 // the deleted document in SyncResult.DeletedItems.
 func TestProcessSync_FeishuDeletedSelectedNodeHonorsSyncDeletionsDisabled(t *testing.T) {
 	const (
-		spaceID = "space-keep"
-		tokenA  = "node-a"
-		tokenB  = "node-b"
+		spaceID  = "space-keep"
+		nodeRefA = "node-a"
+		nodeRefB = "node-b"
 	)
 	srv := newFeishuSelectedNodeServer(t, spaceID)
-	srv.nodes[tokenA] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenA, ObjToken: "obj-a",
+	srv.nodes[nodeRefA] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefA, ObjToken: "obj-a",
 		ObjType: "docx", Title: "保留文档 A", ObjEditTime: "100",
 	}
-	srv.nodes[tokenB] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenB, ObjToken: "obj-b",
+	srv.nodes[nodeRefB] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefB, ObjToken: "obj-b",
 		ObjType: "docx", Title: "文档 B", ObjEditTime: "100",
 	}
 	srv.docxText["obj-a"] = "A1"
 	srv.docxText["obj-b"] = "B1"
 
 	svc, ds, logRepo, ks := newFeishuSyncServiceHarness(
-		t, srv, types.ConnectorTypeFeishu, []string{spaceID + ":" + tokenA, spaceID + ":" + tokenB}, false,
+		t, srv, types.ConnectorTypeFeishu, []string{spaceID + ":" + nodeRefA, spaceID + ":" + nodeRefB}, false,
 	)
 
 	_, err := runFeishuSyncRound(t, svc, ds, logRepo, "log-1")
 	require.NoError(t, err)
 
 	srv.mu.Lock()
-	srv.deletedTokens[tokenA] = true
-	b := srv.nodes[tokenB]
+	srv.deletedTokens[nodeRefA] = true
+	b := srv.nodes[nodeRefB]
 	b.ObjEditTime = "200"
-	srv.nodes[tokenB] = b
+	srv.nodes[nodeRefB] = b
 	srv.docxText["obj-b"] = "B2"
 	srv.mu.Unlock()
 
@@ -485,7 +485,7 @@ func TestProcessSync_FeishuDeletedSelectedNodeHonorsSyncDeletionsDisabled(t *tes
 	assert.Equal(t, 0, log2.ItemsDeleted)
 	assert.Equal(t, 1, log2.ItemsSkipped)
 	assert.Equal(t, 1, log2.ItemsUpdated)
-	assert.NotNil(t, ks.repo.live[ds.ID+"|"+tokenA], "SyncDeletions=false must keep KB copy")
+	assert.NotNil(t, ks.repo.live[ds.ID+"|"+nodeRefA], "SyncDeletions=false must keep KB copy")
 
 	res2, err := log2.ParseResult()
 	require.NoError(t, err)
@@ -498,30 +498,30 @@ func TestProcessSync_FeishuDeletedSelectedNodeHonorsSyncDeletionsDisabled(t *tes
 // deletions and never remove previously synced documents from the KB.
 func TestProcessSync_FeishuPermissionDeniedNodeStillFailsWithoutDeletingKB(t *testing.T) {
 	const (
-		spaceID = "space-perm"
-		tokenA  = "node-secret"
+		spaceID  = "space-perm"
+		nodeRefA = "node-secret"
 	)
 	srv := newFeishuSelectedNodeServer(t, spaceID)
-	srv.nodes[tokenA] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenA, ObjToken: "obj-a",
+	srv.nodes[nodeRefA] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefA, ObjToken: "obj-a",
 		ObjType: "docx", Title: "受限文档", ObjEditTime: "100",
 	}
 	srv.docxText["obj-a"] = "机密内容"
 
 	svc, ds, logRepo, ks := newFeishuSyncServiceHarness(
-		t, srv, types.ConnectorTypeFeishu, []string{spaceID + ":" + tokenA}, true,
+		t, srv, types.ConnectorTypeFeishu, []string{spaceID + ":" + nodeRefA}, true,
 	)
 	_, err := runFeishuSyncRound(t, svc, ds, logRepo, "log-1")
 	require.NoError(t, err)
 
 	srv.mu.Lock()
-	srv.deniedTokens[tokenA] = true
+	srv.deniedTokens[nodeRefA] = true
 	srv.mu.Unlock()
 
 	log2, err := runFeishuSyncRound(t, svc, ds, logRepo, "log-2")
 	require.Error(t, err)
 	assert.Equal(t, types.SyncLogStatusFailed, log2.Status)
-	assert.NotNil(t, ks.repo.live[ds.ID+"|"+tokenA], "permission error must never delete KB data")
+	assert.NotNil(t, ks.repo.live[ds.ID+"|"+nodeRefA], "permission error must never delete KB data")
 	assert.Empty(t, ks.deleted)
 }
 
@@ -757,22 +757,22 @@ func TestProcessSync_FeishuDriveNestedShortcutSyncsThenReconcilesDeletion(t *tes
 // later deleted selections do not lose their cached titles on recovery.
 func TestProcessSync_FeishuMidStreamFailurePreservesUnseenDeletedItemTitles(t *testing.T) {
 	const (
-		spaceID = "space-mid-fail"
-		tokenA  = "node-del-a"
-		tokenB  = "node-mid-b"
-		tokenC  = "node-del-c"
+		spaceID  = "space-mid-fail"
+		nodeRefA = "node-del-a"
+		nodeRefB = "node-mid-b"
+		nodeRefC = "node-del-c"
 	)
 	srv := newFeishuSelectedNodeServer(t, spaceID)
-	srv.nodes[tokenA] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenA, ObjToken: "obj-a",
+	srv.nodes[nodeRefA] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefA, ObjToken: "obj-a",
 		ObjType: "docx", Title: "已删文档 A", ObjEditTime: "100",
 	}
-	srv.nodes[tokenB] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenB, ObjToken: "obj-b",
+	srv.nodes[nodeRefB] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefB, ObjToken: "obj-b",
 		ObjType: "docx", Title: "中间文档 B", ObjEditTime: "100",
 	}
-	srv.nodes[tokenC] = core.WikiNode{
-		SpaceID: spaceID, NodeToken: tokenC, ObjToken: "obj-c",
+	srv.nodes[nodeRefC] = core.WikiNode{
+		SpaceID: spaceID, NodeToken: nodeRefC, ObjToken: "obj-c",
 		ObjType: "docx", Title: "已删文档 C", ObjEditTime: "100",
 	}
 	srv.docxText["obj-a"] = "A"
@@ -781,7 +781,7 @@ func TestProcessSync_FeishuMidStreamFailurePreservesUnseenDeletedItemTitles(t *t
 
 	svc, ds, logRepo, _ := newFeishuSyncServiceHarness(
 		t, srv, types.ConnectorTypeFeishu,
-		[]string{spaceID + ":" + tokenA, spaceID + ":" + tokenB, spaceID + ":" + tokenC},
+		[]string{spaceID + ":" + nodeRefA, spaceID + ":" + nodeRefB, spaceID + ":" + nodeRefC},
 		true,
 	)
 
@@ -791,8 +791,8 @@ func TestProcessSync_FeishuMidStreamFailurePreservesUnseenDeletedItemTitles(t *t
 
 	// Round 2: both A and C are deleted in Feishu -> KB rows removed, titles cached.
 	srv.mu.Lock()
-	srv.deletedTokens[tokenA] = true
-	srv.deletedTokens[tokenC] = true
+	srv.deletedTokens[nodeRefA] = true
+	srv.deletedTokens[nodeRefC] = true
 	srv.mu.Unlock()
 	log2, err := runFeishuSyncRound(t, svc, ds, logRepo, "mid-2")
 	require.NoError(t, err)
@@ -800,7 +800,7 @@ func TestProcessSync_FeishuMidStreamFailurePreservesUnseenDeletedItemTitles(t *t
 
 	// Round 3: A (131005) is processed first, then B fails with 131006 BEFORE C is reached.
 	srv.mu.Lock()
-	srv.deniedTokens[tokenB] = true
+	srv.deniedTokens[nodeRefB] = true
 	srv.mu.Unlock()
 	log3, err := runFeishuSyncRound(t, svc, ds, logRepo, "mid-3")
 	require.Error(t, err)
@@ -814,7 +814,7 @@ func TestProcessSync_FeishuMidStreamFailurePreservesUnseenDeletedItemTitles(t *t
 
 	// Round 4: B recovers -> C must still resolve its cached title "已删文档 C".
 	srv.mu.Lock()
-	srv.deniedTokens[tokenB] = false
+	srv.deniedTokens[nodeRefB] = false
 	srv.mu.Unlock()
 	log4, err := runFeishuSyncRound(t, svc, ds, logRepo, "mid-4")
 	require.NoError(t, err)
