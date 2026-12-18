@@ -459,3 +459,221 @@ Thanks to everyone who has contributed:
 ## License
 
 This project is licensed under the [MIT License](./LICENSE). You are free to use, modify, and distribute the code with proper attribution.
+
+## Docker Image Build & Intranet Packaging
+
+This section describes how to build WeKnora images from source, and how to build, import and deploy them in an intranet environment using Harbor + Nexus.
+
+### Prerequisites
+
+- Docker with BuildKit enabled (the build script sets `DOCKER_BUILDKIT=1` automatically) and Docker Compose v2
+- Linux, WSL or macOS is recommended for the build scripts (they require bash)
+- If the intranet has no outbound internet access, build on a connected machine first and export/import the images
+
+```bash
+export DOCKER_BUILDKIT=1
+```
+
+### Build Script
+
+`scripts/build_images.sh` detects the host architecture and builds for `linux/amd64` or `linux/arm64` automatically:
+
+```bash
+./scripts/build_images.sh             # build all images
+./scripts/build_images.sh --app       # build the application image only
+./scripts/build_images.sh --docreader # build the docreader image only
+./scripts/build_images.sh --frontend  # build the frontend image only
+./scripts/build_images.sh --sandbox   # build sandbox variants (cube / desktop included)
+./scripts/build_images.sh --clean     # remove local WeKnora images
+```
+
+Equivalent Makefile targets are also available:
+
+```bash
+make build-images             # all images
+make build-images-app         # backend only
+make build-images-docreader   # docreader only
+make build-images-frontend    # frontend only
+```
+
+Local image tags after a successful build:
+
+| Image | Tags |
+|-------|------|
+| Backend | `wechatopenai/weknora-app:latest` |
+| Docreader | `wechatopenai/weknora-docreader:latest` |
+| Frontend | `wechatopenai/weknora-ui:latest` |
+| Sandbox runtime | `wechatopenai/weknora-sandbox:latest`, `wechatopenai/weknora-sandbox:main` |
+| Sandbox cube | `wechatopenai/weknora-sandbox:latest-cube`, `wechatopenai/weknora-sandbox:main-cube` |
+| Sandbox desktop | `wechatopenai/weknora-sandbox:latest-desktop`, `wechatopenai/weknora-sandbox:main-desktop` |
+| Sandbox desktop-cube | `wechatopenai/weknora-sandbox:latest-desktop-cube`, `wechatopenai/weknora-sandbox:main-desktop-cube` |
+
+> Note: the Docker sandbox backend defaults to `wechatopenai/weknora-sandbox:main`. Preserve the `main` tag when importing or pushing to Harbor.
+
+### Manual Build Commands
+
+If you prefer not to use the script (examples use `linux/amd64`):
+
+**Backend image**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg VERSION_ARG="$(cat VERSION 2>/dev/null || echo unknown)" \
+  --build-arg COMMIT_ID_ARG="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+  --build-arg BUILD_TIME_ARG="$(date -u '+%Y-%m-%d %H:%M:%S UTC')" \
+  --build-arg WITH_ANYDOC=1 \
+  --build-arg GOPROXY_ARG="${GOPROXY:-https://goproxy.cn,direct}" \
+  --build-arg GOSUMDB_ARG=off \
+  --build-arg APK_MIRROR_ARG="${APK_MIRROR_ARG:-}" \
+  -f docker/Dockerfile.app -t wechatopenai/weknora-app:latest .
+```
+
+**Docreader image**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg PLATFORM=linux/amd64 \
+  --build-arg TARGETARCH=amd64 \
+  --build-arg APT_MIRROR="${APT_MIRROR:-}" \
+  --build-arg PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_DOWNLOAD_HOST:-}" \
+  --build-arg PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST="${PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST:-}" \
+  -f docker/Dockerfile.docreader -t wechatopenai/weknora-docreader:latest .
+```
+
+**Frontend image**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg VITE_FRONTEND_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+  ${NPM_REGISTRY:+--build-arg NPM_REGISTRY="$NPM_REGISTRY"} \
+  -f frontend/Dockerfile -t wechatopenai/weknora-ui:latest frontend/
+```
+
+**Sandbox image (runtime)**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg TARGETPLATFORM=linux/amd64 \
+  -f docker/Dockerfile.sandbox --target sandbox \
+  -t wechatopenai/weknora-sandbox:latest \
+  -t wechatopenai/weknora-sandbox:main .
+```
+
+Use `--target cube`, `--target desktop` or `--target desktop-cube` for the other sandbox variants.
+
+### Common Build Arguments
+
+| Argument / Env | Image | Description |
+|------|------|------|
+| `GOPROXY_ARG` / `GOPROXY` | app | Go module proxy; the script defaults to `https://goproxy.cn,direct` |
+| `GOSUMDB_ARG` / `GOSUMDB` | app | Defaults to `off` |
+| `GOPRIVATE_ARG` / `GOPRIVATE` | app | Private Go module prefix |
+| `APK_MIRROR_ARG` | app | Debian apt mirror host used to replace `deb.debian.org` (legacy name) |
+| `APT_MIRROR` | docreader | Debian apt mirror host |
+| `NPM_REGISTRY` | frontend | For example `https://nexus.example.com/repository/npm-group/` |
+| `PLAYWRIGHT_DOWNLOAD_HOST` | docreader | Playwright browser download mirror |
+| `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` | docreader | Playwright WebKit download mirror |
+| `WITH_ANYDOC` | app | Defaults to `1`; set to `0` to skip the Rust anydoc build (the browserskill stage still requires Rust and GitHub access) |
+
+Example using intranet mirrors:
+
+```bash
+GOPROXY=https://nexus.example.com/repository/go-proxy/ \
+GOSUMDB=off \
+APK_MIRROR_ARG=mirrors.tencent.com \
+NPM_REGISTRY=https://nexus.example.com/repository/npm-group/ \
+./scripts/build_images.sh
+```
+
+### Building in an Intranet with Harbor + Nexus
+
+Nexus can proxy Docker, apt, npm, PyPI and Go repositories, but the Dockerfiles and build scripts still access some external URLs directly. Make sure those assets are mirrored internally or accessible through a forward proxy:
+
+| Source | Where used | Suggested handling |
+|------|------|------|
+| Docker Hub / `ghcr.io` base images | All Dockerfiles | Sync into Harbor, or build externally and `docker save`/load. Note that `node:24-bookworm-slim` and `nginx:1.30.3-alpine` are digest-pinned |
+| Debian apt packages | app / docreader / sandbox / odl-hybrid / mcp-server | Configure a Nexus apt proxy or internal Debian mirror; some Dockerfiles need mirror configuration added |
+| Go modules | `go install migrate@latest` and `go mod download` in `Dockerfile.app` | Configure a Nexus Go proxy and pass `GOPROXY_ARG` |
+| npm packages | frontend `npm ci`; sandbox `pnpm`, `agent-browser@0.39.1` | Configure a Nexus npm proxy; frontend supports `NPM_REGISTRY`, sandbox needs npm registry configuration |
+| PyPI packages | docreader, mcp-server, odl-hybrid, app runtime | Configure a Nexus PyPI proxy and set the pip / uv index URL |
+| `https://sh.rustup.rs` | browserskill / anydoc stages in `Dockerfile.app` | Host the rustup script/toolchain internally and set `RUSTUP_DIST_SERVER` / `RUSTUP_UPDATE_ROOT`, or allow proxy access |
+| `git clone https://github.com/Tencent/BrowserSkill.git` | `scripts/build_browserskill.sh` | Use an internal Git mirror or update the script URL |
+| anydoc crate download | `scripts/build-anydoc-lib.sh` (`rsproxy.cn` / `static.crates.io`) and Cargo dependencies | Use an internal crates mirror/vendor, or build with `WITH_ANYDOC=0` |
+| `protoc` and `grpc_health_probe` GitHub Releases | `docker/Dockerfile.docreader` | Upload them to a Nexus raw repository and update the download URLs (or use a proxy) |
+| Playwright WebKit browsers | `docker/Dockerfile.docreader` | Point `PLAYWRIGHT_DOWNLOAD_HOST` / `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` to an internal mirror |
+| Google Chrome apt source | desktop stage of `docker/Dockerfile.sandbox` | Only needed for the desktop variant; mirror the deb packages or use a proxy. The default `sandbox` target does not include this stage |
+| DuckDB extensions `spatial` / `excel` | `cmd/download/duckdb/duckdb.go` | `INSTALL spatial/excel` downloads extensions during build; pre-cache `/root/.duckdb` or configure a proxy/mirror |
+
+> If the intranet provides a forward proxy, pass `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` as build arguments. For fully offline environments, use the export/import workflow below.
+
+### Offline Build & Image Import
+
+Recommended workflow:
+
+1. Build images on a machine with internet access:
+
+```bash
+./scripts/build_images.sh
+```
+
+2. Export the required images:
+
+```bash
+docker save -o weknora-images.tar \
+  wechatopenai/weknora-app:latest \
+  wechatopenai/weknora-docreader:latest \
+  wechatopenai/weknora-ui:latest \
+  wechatopenai/weknora-sandbox:latest \
+  wechatopenai/weknora-sandbox:main
+```
+
+3. Transfer `weknora-images.tar` into the intranet and load it:
+
+```bash
+docker load -i weknora-images.tar
+```
+
+4. Optionally push the loaded images to the intranet Harbor:
+
+```bash
+docker tag wechatopenai/weknora-app:latest harbor.example.com/weknora/weknora-app:latest
+docker tag wechatopenai/weknora-ui:latest harbor.example.com/weknora/weknora-ui:latest
+docker tag wechatopenai/weknora-docreader:latest harbor.example.com/weknora/weknora-docreader:latest
+docker tag wechatopenai/weknora-sandbox:latest harbor.example.com/weknora/weknora-sandbox:latest
+
+docker push harbor.example.com/weknora/weknora-app:latest
+# repeat for the other images
+```
+
+5. Third-party images referenced by `docker-compose.yml` must also be mirrored into Harbor, including:
+
+`paradedb/paradedb:v0.25.11-pg17`, `redis:7.0-alpine`, `busybox:1.36`, `searxng/searxng:latest`, `pgsty/minio`, `neo4j:2025.10.1`, `qdrant/qdrant:v1.16.2`, `milvusdb/milvus:v2.6.11`, `semitechnologies/weaviate:1.28.4`, `apache/doris:fe-4.1.0`, `apache/doris:be-4.1.0`, `dexidp/dex:latest`, `clickhouse/clickhouse-server:24.8`, `langfuse/langfuse:3`, `langfuse/langfuse-worker:3`, etc.
+
+If images are pushed to Harbor under different names than `wechatopenai/...`, update the `image` fields in `docker-compose.yml` or use a compose override file. Loading them with `docker load` and keeping the original tags works without changes.
+
+### Start & Verify
+
+After the images and `.env` are ready:
+
+```bash
+cp .env.example .env    # edit configuration for first-time deployment
+docker compose up -d
+docker compose ps
+```
+
+Enable optional profiles as needed:
+
+```bash
+docker compose --profile neo4j --profile minio up -d
+```
+
+Open `http://localhost` once the core services are running. For offline images, verify that `docker images` contains tags matching `docker-compose.yml` (`wechatopenai/weknora-app`, `wechatopenai/weknora-ui`, `wechatopenai/weknora-docreader`, `wechatopenai/weknora-sandbox`, etc.).
+
+### Troubleshooting
+
+- **BuildKit errors**: if `RUN --mount=type=cache` is unsupported, enable `DOCKER_BUILDKIT=1` and use a recent Docker / buildx version.
+- **Base image pull failures**: verify the base image is synced/imported into Harbor and that the digest matches.
+- **Go / npm / pip download failures**: check the Nexus proxy URL, network reachability, and that the corresponding build arguments are passed.
+- **app build fails at protoc / rustup / anydoc / duckdb**: check GitHub access, the Rust toolchain, Cargo crates and the DuckDB extension cache according to the table above.
+- **Architecture mismatch**: the script builds for the host architecture by default; cross-architecture builds require buildx + QEMU with explicit `--platform` and `TARGETARCH`.
+- **Insufficient disk space**: the app build uses Go/Cargo caches and sandbox desktop variants are large; reserve enough disk space before building.

@@ -459,3 +459,221 @@ make test
 ## 许可证
 
 本项目基于 [MIT](./LICENSE) 协议发布。你可以自由使用、修改和分发本项目代码，但需保留原始版权声明。
+
+## Docker 镜像打包与内网构建
+
+本节说明如何从源码构建 WeKnora 镜像，以及在内网（Harbor + Nexus）环境下构建、导入和部署镜像的操作方式。
+
+### 前置条件
+
+- Docker（需要启用 BuildKit，脚本会自动设置 `DOCKER_BUILDKIT=1`）与 Docker Compose v2
+- 建议在 Linux、WSL 或 macOS 下执行构建脚本（脚本依赖 bash）
+- 如果内网无法访问外网，建议先在可访问外网的机器完成构建，再导出镜像供内网使用
+
+```bash
+export DOCKER_BUILDKIT=1
+```
+
+### 一键构建脚本
+
+`scripts/build_images.sh` 会按当前机器架构自动选择 `linux/amd64` 或 `linux/arm64` 构建：
+
+```bash
+./scripts/build_images.sh            # 构建全部镜像
+./scripts/build_images.sh --app      # 仅构建应用镜像
+./scripts/build_images.sh --docreader # 仅构建文档读取器镜像
+./scripts/build_images.sh --frontend # 仅构建前端镜像
+./scripts/build_images.sh --sandbox  # 仅构建沙箱镜像（含 cube / desktop 变体）
+./scripts/build_images.sh --clean    # 清理本地 WeKnora 镜像
+```
+
+也可以使用 Makefile 中的目标：
+
+```bash
+make build-images             # 全部镜像
+make build-images-app         # 仅 backend
+make build-images-docreader   # 仅 docreader
+make build-images-frontend    # 仅 frontend
+```
+
+构建完成后本地镜像 tag：
+
+| 镜像 | Tag |
+|------|-----|
+| 后端 | `wechatopenai/weknora-app:latest` |
+| 文档读取器 | `wechatopenai/weknora-docreader:latest` |
+| 前端 | `wechatopenai/weknora-ui:latest` |
+| 沙箱 runtime | `wechatopenai/weknora-sandbox:latest`、`wechatopenai/weknora-sandbox:main` |
+| 沙箱 cube | `wechatopenai/weknora-sandbox:latest-cube`、`wechatopenai/weknora-sandbox:main-cube` |
+| 沙箱 desktop | `wechatopenai/weknora-sandbox:latest-desktop`、`wechatopenai/weknora-sandbox:main-desktop` |
+| 沙箱 desktop-cube | `wechatopenai/weknora-sandbox:latest-desktop-cube`、`wechatopenai/weknora-sandbox:main-desktop-cube` |
+
+> 说明：Docker 沙箱后端默认使用 `wechatopenai/weknora-sandbox:main`，如果离线导入或推送到 Harbor，请保留 `main` 标签。
+
+### 手动构建命令
+
+不使用脚本时，可以按需执行以下命令（以 `linux/amd64` 为例）：
+
+**后端镜像**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg VERSION_ARG="$(cat VERSION 2>/dev/null || echo unknown)" \
+  --build-arg COMMIT_ID_ARG="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+  --build-arg BUILD_TIME_ARG="$(date -u '+%Y-%m-%d %H:%M:%S UTC')" \
+  --build-arg WITH_ANYDOC=1 \
+  --build-arg GOPROXY_ARG="${GOPROXY:-https://goproxy.cn,direct}" \
+  --build-arg GOSUMDB_ARG=off \
+  --build-arg APK_MIRROR_ARG="${APK_MIRROR_ARG:-}" \
+  -f docker/Dockerfile.app -t wechatopenai/weknora-app:latest .
+```
+
+**文档读取器镜像**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg PLATFORM=linux/amd64 \
+  --build-arg TARGETARCH=amd64 \
+  --build-arg APT_MIRROR="${APT_MIRROR:-}" \
+  --build-arg PLAYWRIGHT_DOWNLOAD_HOST="${PLAYWRIGHT_DOWNLOAD_HOST:-}" \
+  --build-arg PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST="${PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST:-}" \
+  -f docker/Dockerfile.docreader -t wechatopenai/weknora-docreader:latest .
+```
+
+**前端镜像**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg VITE_FRONTEND_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)" \
+  ${NPM_REGISTRY:+--build-arg NPM_REGISTRY="$NPM_REGISTRY"} \
+  -f frontend/Dockerfile -t wechatopenai/weknora-ui:latest frontend/
+```
+
+**沙箱镜像（runtime）**
+
+```bash
+docker build --platform linux/amd64 \
+  --build-arg TARGETPLATFORM=linux/amd64 \
+  -f docker/Dockerfile.sandbox --target sandbox \
+  -t wechatopenai/weknora-sandbox:latest \
+  -t wechatopenai/weknora-sandbox:main .
+```
+
+如需 cube / desktop 变体，将 `--target` 改为 `cube`、`desktop` 或 `desktop-cube` 即可。
+
+### 常用构建参数
+
+| 参数 / 环境变量 | 适用镜像 | 说明 |
+|------|------|------|
+| `GOPROXY_ARG` / `GOPROXY` | app | Go module 代理地址，脚本默认 `https://goproxy.cn,direct` |
+| `GOSUMDB_ARG` / `GOSUMDB` | app | 默认 `off` |
+| `GOPRIVATE_ARG` / `GOPRIVATE` | app | 私有 Go module 前缀 |
+| `APK_MIRROR_ARG` | app | Debian apt 镜像主机名，用于替换 `deb.debian.org`（参数名为历史遗留） |
+| `APT_MIRROR` | docreader | Debian apt 镜像主机名 |
+| `NPM_REGISTRY` | frontend | 例如 `https://nexus.example.com/repository/npm-group/` |
+| `PLAYWRIGHT_DOWNLOAD_HOST` | docreader | Playwright 浏览器下载镜像地址 |
+| `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` | docreader | Playwright WebKit 下载镜像地址 |
+| `WITH_ANYDOC` | app | 默认 `1`；设为 `0` 可跳过 anydoc Rust 构建，但浏览器技能阶段仍需要 Rust 和访问 GitHub |
+
+示例：通过环境变量指定内网镜像源：
+
+```bash
+GOPROXY=https://nexus.example.com/repository/go-proxy/ \
+GOSUMDB=off \
+APK_MIRROR_ARG=mirrors.tencent.com \
+NPM_REGISTRY=https://nexus.example.com/repository/npm-group/ \
+./scripts/build_images.sh
+```
+
+### 内网 Harbor + Nexus 构建注意事项
+
+Nexus 可以代理 Docker、apt、npm、PyPI、Go 等仓库，但以下资源在 Dockerfile / 脚本中直接访问外网地址，需要确认内网是否具备对应镜像或有可用的正向代理：
+
+| 来源 | 使用位置 | 处理建议 |
+|------|------|------|
+| Docker Hub / `ghcr.io` 基础镜像 | 各 Dockerfile | 同步到 Harbor，或外网 `docker save` 后导入内网；注意 `node:24-bookworm-slim`、`nginx:1.30.3-alpine` 带 digest |
+| Debian apt 包 | app / docreader / sandbox / odl-hybrid / mcp-server | 配置 Nexus apt proxy 或内网 Debian 源；部分 Dockerfile 需补充 mirror 配置 |
+| Go modules | `Dockerfile.app` 的 `go install migrate@latest`、`go mod download` | 配置 Nexus Go proxy，传入 `GOPROXY_ARG` |
+| npm 包 | frontend `npm ci`；sandbox `pnpm`、`agent-browser@0.39.1` | 配置 Nexus npm proxy，前端使用 `NPM_REGISTRY`，sandbox 需配置 npm registry |
+| PyPI 包 | docreader、mcp-server、odl-hybrid、app runtime | 配置 Nexus PyPI proxy，并设置 pip / uv 的 index 地址 |
+| `https://sh.rustup.rs` | `Dockerfile.app` 的 browserskill / anydoc 阶段 | 内网托管 rustup 安装脚本/工具链并配置 `RUSTUP_DIST_SERVER`、`RUSTUP_UPDATE_ROOT`，或允许代理访问 |
+| `git clone https://github.com/Tencent/BrowserSkill.git` | `scripts/build_browserskill.sh` | 使用内网 Git 镜像，或修改脚本指向内网仓库 |
+| anydoc crate 下载 | `scripts/build-anydoc-lib.sh`（访问 `rsproxy.cn` / `static.crates.io`）及 Cargo 依赖 | 使用内网 crates 镜像/离线 vendor；或构建时设置 `WITH_ANYDOC=0` |
+| `protoc`、`grpc_health_probe` GitHub Releases | `docker/Dockerfile.docreader` | 下载后上传到 Nexus raw，再修改 Dockerfile 下载地址（或使用代理） |
+| Playwright WebKit 浏览器 | `docker/Dockerfile.docreader` | 通过 `PLAYWRIGHT_DOWNLOAD_HOST` / `PLAYWRIGHT_WEBKIT_DOWNLOAD_HOST` 指向内网镜像 |
+| Google Chrome 安装源 | `docker/Dockerfile.sandbox` 的 desktop 阶段 | 仅构建 desktop 变体时需要；可镜像 deb 包或加代理，普通 `sandbox` target 不包含该阶段 |
+| DuckDB 扩展 `spatial` / `excel` | `cmd/download/duckdb/duckdb.go` | 构建时执行 `INSTALL spatial/excel` 会联网下载；可提前准备 `/root/.duckdb` 缓存或配置代理/镜像 |
+
+> 如果内网允许通过正向代理访问外网，可以在构建时传入 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY` 构建参数；如果完全离线，建议使用下方的“外网构建 + 导出导入”流程。
+
+### 离线构建与镜像导入
+
+推荐流程：
+
+1. 在有外网的机器上构建镜像：
+
+```bash
+./scripts/build_images.sh
+```
+
+2. 导出需要的镜像：
+
+```bash
+docker save -o weknora-images.tar \
+  wechatopenai/weknora-app:latest \
+  wechatopenai/weknora-docreader:latest \
+  wechatopenai/weknora-ui:latest \
+  wechatopenai/weknora-sandbox:latest \
+  wechatopenai/weknora-sandbox:main
+```
+
+3. 将 `weknora-images.tar` 传输到内网，导入镜像：
+
+```bash
+docker load -i weknora-images.tar
+```
+
+4. 也可以导入后推送到内网 Harbor：
+
+```bash
+docker tag wechatopenai/weknora-app:latest harbor.example.com/weknora/weknora-app:latest
+docker tag wechatopenai/weknora-ui:latest harbor.example.com/weknora/weknora-ui:latest
+docker tag wechatopenai/weknora-docreader:latest harbor.example.com/weknora/weknora-docreader:latest
+docker tag wechatopenai/weknora-sandbox:latest harbor.example.com/weknora/weknora-sandbox:latest
+
+docker push harbor.example.com/weknora/weknora-app:latest
+# 其余镜像同理
+```
+
+5. `docker-compose.yml` 依赖的第三方镜像也需要提前同步到内网 Harbor，包括：
+
+`paradedb/paradedb:v0.25.11-pg17`、`redis:7.0-alpine`、`busybox:1.36`、`searxng/searxng:latest`、`pgsty/minio`、`neo4j:2025.10.1`、`qdrant/qdrant:v1.16.2`、`milvusdb/milvus:v2.6.11`、`semitechnologies/weaviate:1.28.4`、`apache/doris:fe-4.1.0`、`apache/doris:be-4.1.0`、`dexidp/dex:latest`、`clickhouse/clickhouse-server:24.8`、`langfuse/langfuse:3`、`langfuse/langfuse-worker:3` 等。
+
+如果镜像推送到 Harbor 后路径与 `wechatopenai/...` 不同，需要调整 `docker-compose.yml` 中的 `image` 或使用 compose override 文件；直接 `docker load` 并保留原 tag 则可以直接使用。
+
+### 内网启动与验证
+
+准备好镜像和 `.env` 后：
+
+```bash
+cp .env.example .env    # 首次部署时编辑配置
+docker compose up -d
+docker compose ps
+```
+
+按需启用可选 profile：
+
+```bash
+docker compose --profile neo4j --profile minio up -d
+```
+
+启动成功后访问 `http://localhost`（默认核心服务）。如果使用离线镜像，请确认 `docker images` 中 `wechatopenai/weknora-app`、`wechatopenai/weknora-ui`、`wechatopenai/weknora-docreader`、`wechatopenai/weknora-sandbox` 等镜像与 compose 中的 tag 一致。
+
+### 构建常见问题排查
+
+- **BuildKit 报错**：出现 `RUN --mount=type=cache` 不支持时，确认设置 `DOCKER_BUILDKIT=1` 并使用较新的 Docker / buildx。
+- **拉取基础镜像失败**：先确认 Harbor 同步或导入对应的基础镜像，以及 digest 是否匹配。
+- **Go / npm / pip 依赖下载失败**：检查 Nexus 代理地址、网络是否可达，以及是否传入了对应构建参数。
+- **app 镜像构建失败在 `protoc` / rustup / anydoc / duckdb 阶段**：按上表检查 GitHub 下载、Rust 工具链、Cargo crates 和 DuckDB 扩展缓存。
+- **架构不匹配**：脚本默认按宿主机架构构建；交叉构建需要配置 buildx + QEMU 并显式传入 `--platform` 和 `TARGETARCH`。
+- **磁盘空间不足**：app 构建会使用 Go/Cargo 缓存，sandbox desktop 等变体体积较大，建议预留足够磁盘空间。
